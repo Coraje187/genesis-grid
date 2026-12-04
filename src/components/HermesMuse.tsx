@@ -104,9 +104,15 @@ export default function HermesMuse() {
     setWinners([]);
 
     try {
-      let targetUrl = channelUrl;
-      if (!targetUrl.startsWith("http")) targetUrl = `https://www.youtube.com/${targetUrl}`;
-      if (!targetUrl.endsWith("/videos")) targetUrl = `${targetUrl}/videos`;
+      let targetUrl = channelUrl.trim();
+      if (!targetUrl.startsWith("http")) {
+        targetUrl = `https://www.youtube.com/${targetUrl.replace(/^\/+/, "")}`;
+      }
+      const parsedUrl = new URL(targetUrl);
+      if (parsedUrl.protocol !== "https:" || (parsedUrl.hostname !== "www.youtube.com" && parsedUrl.hostname !== "youtube.com")) {
+        throw new Error("Only https://www.youtube.com/ channel URLs or @handles are allowed.");
+      }
+      if (!targetUrl.endsWith("/videos")) targetUrl = `${targetUrl.replace(/\/+$/, "")}/videos`;
 
       const response = await fetch<string>(targetUrl, {
         method: "GET",
@@ -200,10 +206,9 @@ Do not use markdown blocks.`;
 
       let generatedJSON = "";
       try {
-        generatedJSON = await invoke("chat_via_freellmapi", { 
-          prompt, 
-          model: "auto", 
-          system_prompt: "You are a JSON-only response bot." 
+        generatedJSON = await invoke("chat_via_freellmapi", {
+          model: "auto",
+          message: `You are a JSON-only response bot.\n\n${prompt}`,
         });
       } catch (invokeErr) {
         console.warn("Falling back to mock ideas generation due to backend error: ", invokeErr);

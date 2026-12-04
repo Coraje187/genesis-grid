@@ -31,10 +31,10 @@ export default function ModelCompareModal({
     try {
       let text = "";
       if (ONLINE_PROVIDERS.includes(target)) {
-        text = await invoke<string>("chat_freellmapi", {
-          model: target === "freellmapi" ? "openrouter/auto" : "",
+        text = await invoke<string>("chat_via_cloud", {
           provider: target,
-          history: [{ role: "user", content: userPrompt }],
+          model: target === "freellmapi" ? "openrouter/auto" : "",
+          message: userPrompt,
         });
       } else {
         const res = await fetch("http://127.0.0.1:11434/api/chat", {

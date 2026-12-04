@@ -64,10 +64,19 @@ async def run_task(task_data):
                     "X-Title": "Genesis Grid"
                 }
             )
-        else:
-            # Fallback to OpenAI compatible endpoint if needed
+        elif provider == "gemini":
             llm = ChatOpenAI(
-                base_url=task_data.get("base_url", "https://api.openai.com/v1"),
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+                api_key=api_key,
+                model=model_name
+            )
+        else:
+            custom_base_url = (task_data.get("base_url") or "").strip()
+            if not custom_base_url:
+                print(json.dumps({"type": "error", "message": f"Unsupported provider '{provider}' without an explicit base_url (refusing to send key to api.openai.com)"}))
+                return
+            llm = ChatOpenAI(
+                base_url=custom_base_url,
                 api_key=api_key,
                 model=model_name
             )
