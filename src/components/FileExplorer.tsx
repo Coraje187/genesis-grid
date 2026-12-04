@@ -55,13 +55,15 @@ function FolderNode({ path, name, initialOpen = false }: { path: string, name: s
       </div>
       {isOpen && (
         <div className="file-node-children">
-          {children.slice(0, 150).map((child) => (
-            child.is_dir ? (
-              <FolderNode key={child.name} path={`${path}\${child.name}`} name={child.name} />
+          {children.slice(0, 150).map((child) => {
+            const sep = path.includes("\\") ? "\\" : "/";
+            const childPath = path.endsWith(sep) ? `${path}${child.name}` : `${path}${sep}${child.name}`;
+            return child.is_dir ? (
+              <FolderNode key={child.name} path={childPath} name={child.name} />
             ) : (
-              <FileNode key={child.name} path={`${path}\${child.name}`} name={child.name} />
-            )
-          ))}
+              <FileNode key={child.name} path={childPath} name={child.name} />
+            );
+          })}
           {children.length > 150 && (
             <div style={{ padding: "4px 20px", fontSize: 11, color: "var(--ink-soft)", fontStyle: "italic" }}>
               + {children.length - 150} more items hidden...
@@ -97,7 +99,7 @@ function FileExplorer({ onClose, onMinimize }: { onClose: () => void; onMinimize
       try {
         const hDir: string = await invoke("get_home_dir");
         setHomeDir(hDir);
-        const parts = hDir.split("\\");
+        const parts = hDir.split(/[/\\]/).filter(Boolean);
         const name = parts[parts.length - 1] || "HOME";
         setHomeName(name.toUpperCase());
       } catch (e) {

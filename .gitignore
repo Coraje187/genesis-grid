@@ -10,8 +10,18 @@ src-tauri/target/
 Thumbs.db
 *.local
 *.log
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # Private keys / Secrets
+.env
+.env.*
+.docker/
 tauri-key
 tauri-key.pub
 *.key

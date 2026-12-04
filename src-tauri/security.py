@@ -17,14 +17,18 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+
+class SecurityError(PermissionError):
+    """Raised when a security policy blocks an unauthorized or dangerous action."""
+
+
 # ==========================================
 # CVE-2026-8801: RAG PROMPT INJECTION DEFENSE
 # ==========================================
 def sanitize_raw_text(raw_text: str) -> str:
-    sanitized = re.sub(r'[\u200B-\u200D\uFEFF\u200E\u200F]', '', raw_text)
+    sanitized = re.sub(r'[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]', '', raw_text)
     sanitized = re.sub(r'\[\s*(SYSTEM|INSTRUCTION|COMMAND)\s*:', '[UNTRUSTED_TEXT:', sanitized, flags=re.IGNORECASE)
-    sanitized = sanitized.replace('</document>', '&lt;/document&gt;')
-    sanitized = sanitized.replace('<document>', '&lt;document&gt;')
+    sanitized = re.sub(r'<(\/?)\s*document\b[^>]*>', r'&lt;\1document&gt;', sanitized, flags=re.IGNORECASE)
     return sanitized
 
 def build_fenced_rag_context(documents: List[str]) -> str:
