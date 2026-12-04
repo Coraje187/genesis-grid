@@ -1274,10 +1274,27 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
 
     let resultStr = "";
     try {
-      const safeArgs =
-        name === "run_notebook_cell"
-          ? { language: String(args?.language || "python"), code: String(args?.code || ""), allowUnsandboxed: false }
-          : args;
+      const normalizedArgs: Record<string, any> = {};
+      if (args && typeof args === "object") {
+        for (const [k, v] of Object.entries(args)) {
+          const camelKey = k.replace(/_([a-z])/g, (_, ch) => ch.toUpperCase());
+          normalizedArgs[camelKey] = v;
+        }
+      }
+      let safeArgs: Record<string, any> = normalizedArgs;
+      if (name === "run_notebook_cell") {
+        safeArgs = {
+          language: String(normalizedArgs.language || "python"),
+          code: String(normalizedArgs.code || ""),
+          allowUnsandboxed: false,
+        };
+      } else if (name === "run_browser_task") {
+        safeArgs = {
+          task: String(normalizedArgs.task || ""),
+          provider: String(normalizedArgs.provider || "openrouter"),
+          model: String(normalizedArgs.model || "auto"),
+        };
+      }
       const invokeTarget = name === "run_notebook_cell" ? "run_code_sandbox" : name;
       const res = await invoke<any>(invokeTarget, safeArgs);
       resultStr = typeof res === "string" ? res : JSON.stringify(res);

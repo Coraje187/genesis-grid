@@ -174,10 +174,10 @@ export default function SkillsTools() {
     setKeyTestStatus((prev) => ({ ...prev, [provider]: { state: "testing" } }));
     try {
       await handleBlurSave();
-      await invoke<string>("chat_freellmapi", {
-        model: "",
+      await invoke<string>("chat_via_cloud", {
         provider,
-        history: [{ role: "user", content: "Reply with OK" }],
+        model: "",
+        message: "Reply with OK",
       });
       setKeyTestStatus((prev) => ({ ...prev, [provider]: { state: "ok", message: "Connected" } }));
     } catch (e) {
@@ -622,7 +622,7 @@ export default function SkillsTools() {
       });
   }
 
-  function handleToggleTelegramBot() {
+  async function handleToggleTelegramBot() {
     setTgStatusMsg("");
     if (tgRunning) {
       invoke<string>("stop_telegram_bot")
@@ -637,19 +637,22 @@ export default function SkillsTools() {
         return;
       }
 
-      invoke("save_telegram_settings", { botToken: tgToken.trim(), chatId: tgChatId.trim(), model: tgModel });
-
-      invoke<string>("start_telegram_bot", {
-        token: tgToken.trim(),
-        allowedChatId: tgChatId.trim(),
-        allowed_chat_id: tgChatId.trim(),
-        model: tgModel,
-      })
-        .then((msg) => {
-          setTgRunning(true);
-          setTgStatusMsg(msg);
-        })
-        .catch((err) => setTgStatusMsg(`Error starting bot: ${err}`));
+      try {
+        await invoke("save_telegram_settings", {
+          botToken: tgToken.trim(),
+          chatId: tgChatId.trim(),
+          model: tgModel,
+        });
+        const msg = await invoke<string>("start_telegram_bot", {
+          token: tgToken.trim(),
+          allowedChatId: tgChatId.trim(),
+          model: tgModel,
+        });
+        setTgRunning(true);
+        setTgStatusMsg(msg);
+      } catch (err) {
+        setTgStatusMsg(`Error starting bot: ${err}`);
+      }
     }
   }
 

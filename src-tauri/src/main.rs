@@ -1617,7 +1617,7 @@ async fn telegram_loop(
                         }
                     }
                     Err(e) => {
-                        println!("[Telegram Bot] Network connection error: {}. Retrying in 5s...", e);
+                        println!("[Telegram Bot] Network connection error: {}. Retrying in 5s...", e.without_url());
                         tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
                     }
                 }
@@ -1933,12 +1933,28 @@ fn is_forbidden_root(path: &std::path::Path) -> bool {
     if path.parent().is_none() {
         return true;
     }
+    // Block setting $HOME itself or Genesis Grid's own data/config directory as a workspace root
+    if let Some(home) = dirs::home_dir() {
+        if path == home || path.canonicalize().ok() == home.canonicalize().ok() {
+            return true;
+        }
+    }
+    let data_dir = genesis_data_dir();
+    if path.starts_with(&data_dir) {
+        return true;
+    }
+    if let (Ok(p_can), Ok(d_can)) = (path.canonicalize(), data_dir.canonicalize()) {
+        if p_can.starts_with(&d_can) {
+            return true;
+        }
+    }
+
     let s = path.to_string_lossy().to_lowercase();
     let trimmed = s.trim_end_matches(|c| c == '/' || c == '\\');
     matches!(
         trimmed,
-        "" | "/" | "/etc" | "/usr" | "/bin" | "/sbin" | "/var" | "/proc" | "/sys" | "/dev" | "/root"
-            | "c:\\windows" | "c:\\program files" | "c:\\program files (x86)"
+        "" | "/" | "/home" | "/users" | "/etc" | "/usr" | "/bin" | "/sbin" | "/var" | "/proc" | "/sys" | "/dev" | "/root"
+            | "c:\\windows" | "c:\\users" | "c:\\program files" | "c:\\program files (x86)"
     )
 }
 
@@ -1951,7 +1967,7 @@ fn set_workspace_root(path: String, state: tauri::State<'_, WorkspaceState>) -> 
         return Err("Workspace path must be a directory".to_string());
     }
     if is_forbidden_root(&canonical) {
-        return Err("Refusing to set a filesystem or OS system directory as workspace root.".to_string());
+        return Err("Refusing to set a filesystem, home, app-data, or OS system directory as workspace root.".to_string());
     }
     {
         let mut guard = state.workspace_root.lock().map_err(|e| e.to_string())?;
@@ -1971,7 +1987,18 @@ fn is_sensitive_path_component(name: &str) -> bool {
     let lower = name.to_lowercase();
     matches!(
         lower.as_str(),
-        ".ssh" | ".gnupg" | ".aws" | ".kube" | ".docker" | ".netrc" | ".npmrc" | ".pypirc" | ".git-credentials"
+        ".ssh"
+            | ".gnupg"
+            | ".aws"
+            | ".kube"
+            | ".docker"
+            | ".netrc"
+            | ".npmrc"
+            | ".pypirc"
+            | ".git-credentials"
+            | "genesis-grid"
+            | "freellmapi-settings.json"
+            | "telegram-settings.json"
     )
 }
 
@@ -3443,34 +3470,82 @@ fn capture_screen() -> Result<String, String> {
     Ok(format!("data:image/jpeg;base64,{}", b64))
 }
 
+fn is_valid_git_branch_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 128
+        && !trimmed.starts_with('-')
+        && !trimmed.starts_with('.')
+        && !trimmed.ends_with('.')
+        && !trimmed.ends_with(".lock")
+        && !trimmed.contains("..")
+        && !trimmed.contains("@{")
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/' | '.'))
+}
+
 #[tauri::command]
-fn git_create_branch(branch_name: String) -> Result<String, String> {
+fn git_create_branch(
+    branch_name: String,
+    state: tauri::State<'_, WorkspaceState>,
+) -> Result<String, String> {
+    if !is_valid_git_branch_name(&branch_name) {
+        return Err("Invalid git branch name (must not start with '-' or contain unsafe characters).".to_string());
+    }
+    let ws_root = state
+        .workspace_root
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone()
+        .ok_or_else(|| "No workspace directory configured. Set a workspace root before running git commands.".to_string())?;
+
     let output = Command::new("git")
-        .args(["checkout", "-b", &branch_name])
+        .args(["checkout", "-b", branch_name.trim()])
+        .current_dir(&ws_root)
         .output()
         .map_err(|e| e.to_string())?;
     
     if output.status.success() {
-        Ok(format!("Successfully created and switched to branch '{}'", branch_name))
+        Ok(format!("Successfully created and switched to branch '{}'", branch_name.trim()))
     } else {
         Err(String::from_utf8_lossy(&output.stderr).to_string())
     }
 }
 
 #[tauri::command]
-fn git_commit(message: String) -> Result<String, String> {
-    Command::new("git")
+fn git_commit(
+    message: String,
+    state: tauri::State<'_, WorkspaceState>,
+) -> Result<String, String> {
+    let msg = message.trim();
+    if msg.is_empty() {
+        return Err("Commit message cannot be empty.".to_string());
+    }
+    let ws_root = state
+        .workspace_root
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone()
+        .ok_or_else(|| "No workspace directory configured. Set a workspace root before running git commands.".to_string())?;
+
+    let add_out = Command::new("git")
         .args(["add", "."])
+        .current_dir(&ws_root)
         .output()
         .map_err(|e| e.to_string())?;
+    if !add_out.status.success() {
+        return Err(String::from_utf8_lossy(&add_out.stderr).to_string());
+    }
 
     let output = Command::new("git")
-        .args(["commit", "-m", &message])
+        .args(["commit", "-m", msg])
+        .current_dir(&ws_root)
         .output()
         .map_err(|e| e.to_string())?;
     
     if output.status.success() {
-        Ok(format!("Successfully committed changes: {}", message))
+        Ok(format!("Successfully committed changes: {}", msg))
     } else {
         Err(String::from_utf8_lossy(&output.stderr).to_string())
     }
@@ -3607,8 +3682,21 @@ async fn query_omni_index(query: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-async fn analyze_git_psychology(workspace_dir: String) -> Result<String, String> {
-    git_psycho::generate_psychology_profile(&workspace_dir, "genesis").await
+async fn analyze_git_psychology(
+    workspace_dir: String,
+    state: tauri::State<'_, WorkspaceState>,
+) -> Result<String, String> {
+    let ws_root = state
+        .workspace_root
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone()
+        .ok_or_else(|| "No workspace directory configured. Set a workspace root first.".to_string())?;
+    let confined = resolve_confined_path(&workspace_dir, &[ws_root], false, true)?;
+    if !confined.is_dir() {
+        return Err("Target path must be a directory inside the configured workspace.".to_string());
+    }
+    git_psycho::generate_psychology_profile(&confined.to_string_lossy(), "genesis").await
 }
 
 #[tauri::command]
