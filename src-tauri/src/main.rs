@@ -5,6 +5,7 @@
 mod git_psycho;
 
 use serde::{Deserialize, Serialize};
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::io::Write;
 use std::process::Command;
 use sysinfo::System;
@@ -250,6 +251,8 @@ fn emit_progress(window: &tauri::Window, event: &str, stage: &str, percent: u8, 
     );
 }
 
+// Only used by the Windows/macOS Ollama installers (Linux uses the official install script).
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 async fn download_with_progress(
     window: &tauri::Window,
     event: &str,
@@ -4040,15 +4043,29 @@ async fn install_app_update(download_url: String) -> Result<String, String> {
         std::fs::set_permissions(&temp_appimage, perms).map_err(|e| e.to_string())?;
         std::fs::rename(&temp_appimage, &target_appimage).map_err(|e| e.to_string())?;
 
-        // Remove single-instance socket and launch the updated AppImage cleanly
+        // Remove single-instance socket and relaunch cleanly. Prefer the user's launcher script
+        // (~/.local/bin/genesis-grid) if it exists, so any environment fixes it applies
+        // (e.g. Wayland libwayland-client preload, re-extracting a newer AppImage) take effect.
         let _ = std::fs::remove_file(single_instance_socket_path());
-        let launch_target = target_appimage.clone();
+        let user_launcher = home.join(".local/bin/genesis-grid");
+        let launcher_managed_appimage = home.join(".local/share/genesis-grid/genesis-grid.AppImage");
+        let launch_target = if target_appimage == launcher_managed_appimage
+            && user_launcher.is_file()
+            && std::fs::metadata(&user_launcher)
+                .map(|m| m.permissions().mode() & 0o111 != 0)
+                .unwrap_or(false)
+        {
+            user_launcher
+        } else {
+            target_appimage.clone()
+        };
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(350));
             let _ = std::process::Command::new(&launch_target)
                 .env_remove("APPIMAGE")
                 .env_remove("APPDIR")
                 .env_remove("LD_LIBRARY_PATH")
+                .env_remove("LD_PRELOAD")
                 .env_remove("ARGV0")
                 .env_remove("OWD")
                 .spawn();
