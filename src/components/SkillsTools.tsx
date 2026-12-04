@@ -42,8 +42,8 @@ export default function SkillsTools() {
       }
     } catch (e: any) {
       console.error(e);
-      setUpdateStatus("Update check failed.");
-      setTimeout(() => setUpdateStatus(""), 4000);
+      setUpdateStatus(`Update check failed: ${e?.message || e}`);
+      setTimeout(() => setUpdateStatus(""), 6000);
     }
     setCheckingUpdate(false);
   }
@@ -51,11 +51,11 @@ export default function SkillsTools() {
   async function handleInstallUpdate() {
     if (!updateAvailable) return;
     setInstallingUpdate(true);
-    setUpdateStatus("Downloading and installing...");
+    setUpdateStatus("Downloading and verifying update...");
     try {
       if (updateAvailable.download_url) {
         const msg = await invoke<string>("install_app_update", { downloadUrl: updateAvailable.download_url });
-        setUpdateStatus(msg || "Update downloaded! Restart Genesis Grid to apply.");
+        setUpdateStatus(msg || "Update installed! Restarting Genesis Grid...");
       } else {
         await invoke("open_url", { url: updateAvailable.release_url || "https://github.com/Coraje187/genesis-grid/releases/latest" });
         setUpdateStatus("Opened download page in browser.");
@@ -63,6 +63,7 @@ export default function SkillsTools() {
     } catch (e: any) {
       console.error(e);
       setUpdateStatus(`Install failed: ${e?.message || e}`);
+    } finally {
       setInstallingUpdate(false);
     }
   }
@@ -727,7 +728,7 @@ export default function SkillsTools() {
               disabled={installingUpdate}
               style={{ background: "var(--success)", color: "#000", padding: "8px 12px", fontSize: 13, whiteSpace: "nowrap", border: "none" }}
             >
-              {installingUpdate ? "Installing..." : `Install v${updateAvailable?.version || ""} & Restart`}
+              {installingUpdate ? "Installing..." : `Install v${updateAvailable?.latest_version || updateAvailable?.version || ""} & Restart`}
             </button>
           ) : (
             <button 

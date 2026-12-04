@@ -3973,13 +3973,33 @@ async fn install_app_update(download_url: String) -> Result<String, String> {
             .to_string();
 
         let home = dirs::home_dir().ok_or("Cannot locate home directory")?;
-        let target_dir = home.join(".local/share/genesis-grid");
-        std::fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
-        let target_appimage = target_dir.join("genesis-grid.AppImage");
-        let temp_appimage = target_dir.join("genesis-grid.AppImage.tmp");
+        let fallback_dir = home.join(".local/share/genesis-grid");
+        std::fs::create_dir_all(&fallback_dir).map_err(|e| e.to_string())?;
+        let fallback_appimage = fallback_dir.join("genesis-grid.AppImage");
+
+        // Overwrite the actual running $APPIMAGE in-place if launched from a writable AppImage path;
+        // otherwise fall back to ~/.local/share/genesis-grid/genesis-grid.AppImage.
+        let target_appimage = match std::env::var_os("APPIMAGE").map(std::path::PathBuf::from) {
+            Some(p) if !p.as_os_str().is_empty() && !p.to_string_lossy().starts_with("/tmp/") => {
+                if let Some(parent) = p.parent() {
+                    if parent.exists() && std::fs::OpenOptions::new().write(true).create(true).open(parent.join(".gg_write_probe")).is_ok() {
+                        let _ = std::fs::remove_file(parent.join(".gg_write_probe"));
+                        p
+                    } else {
+                        fallback_appimage
+                    }
+                } else {
+                    fallback_appimage
+                }
+            }
+            _ => fallback_appimage,
+        };
+
+        let temp_appimage = target_appimage.with_extension("AppImage.tmp");
 
         let client = reqwest::Client::builder()
             .user_agent("genesis-grid")
+            .timeout(std::time::Duration::from_secs(300))
             .build()
             .map_err(|e| e.to_string())?;
 
@@ -4020,13 +4040,31 @@ async fn install_app_update(download_url: String) -> Result<String, String> {
         std::fs::set_permissions(&temp_appimage, perms).map_err(|e| e.to_string())?;
         std::fs::rename(&temp_appimage, &target_appimage).map_err(|e| e.to_string())?;
 
-        Ok("Update downloaded and SHA-256 verified successfully. Restart Genesis Grid to apply.".to_string())
+        // Remove single-instance socket and launch the updated AppImage cleanly
+        let _ = std::fs::remove_file(single_instance_socket_path());
+        let launch_target = target_appimage.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            let _ = std::process::Command::new(&launch_target)
+                .env_remove("APPIMAGE")
+                .env_remove("APPDIR")
+                .env_remove("LD_LIBRARY_PATH")
+                .env_remove("ARGV0")
+                .env_remove("OWD")
+                .spawn();
+            std::process::exit(0);
+        });
+
+        Ok(format!(
+            "Update SHA-256 verified and installed to {}. Restarting Genesis Grid...",
+            target_appimage.display()
+        ))
     }
 
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = open::that(&validated_url);
-        Ok("Opened download in browser.".to_string())
+        open::that(&validated_url).map_err(|e| format!("Failed to open browser for update: {e}"))?;
+        Ok("Opened installer download in your browser.".to_string())
     }
 }
 

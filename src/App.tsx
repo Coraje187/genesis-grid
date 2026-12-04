@@ -309,16 +309,17 @@ export default function App() {
                 setUpdateError(null);
                 try {
                   if (updateAvailable.downloadUrl) {
-                    await invoke("install_app_update", { downloadUrl: updateAvailable.downloadUrl });
-                    alert("Update downloaded. Please restart Genesis Grid to apply.");
+                    const msg = await invoke<string>("install_app_update", { downloadUrl: updateAvailable.downloadUrl });
+                    alert(msg || "Update installed. Restarting Genesis Grid...");
                   } else {
                     await invoke("open_url", { url: updateAvailable.releaseUrl || "https://github.com/Coraje187/genesis-grid/releases/latest" });
                   }
                 } catch (e: any) {
                   console.error(e);
                   setUpdateError(e?.message || String(e));
+                } finally {
+                  setInstallingUpdate(false);
                 }
-                setInstallingUpdate(false);
               }}
               disabled={installingUpdate}
             >
