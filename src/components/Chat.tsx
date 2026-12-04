@@ -7,6 +7,38 @@ import { SLASH_COMMANDS, estimateSessionTokens, estimateTokens, exportChatJson, 
 import ModelCompareModal from "./ModelCompareModal";
 import { z } from "zod";
 
+const ALLOWED_AGENT_TOOLS = new Set<string>([
+  "list_directory",
+  "read_file_text",
+  "write_file_text",
+  "run_command",
+  "fetch_url",
+  "create_kanban_card",
+  "update_kanban_card",
+  "run_notebook_cell",
+  "query_local_calendar",
+  "query_local_email",
+  "query_local_mbox_archive",
+  "query_local_csv_log",
+  "compress_codebase",
+  "egm_goldfish_review",
+  "search_web",
+  "search_codebase",
+  "git_create_branch",
+  "run_tests_in_sandbox",
+  "git_commit",
+  "query_omni_index",
+  "run_browser_task",
+]);
+
+function detectOsLabel(): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+  if (ua.includes("win")) return "Windows";
+  if (ua.includes("mac")) return "macOS";
+  if (ua.includes("linux")) return "Linux";
+  return "Unknown";
+}
+
 interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
@@ -349,6 +381,8 @@ export default function Chat({
         <a
           key={match.index}
           href={url}
+          rel="noopener noreferrer"
+          title={url}
           onClick={(e) => {
             e.preventDefault();
             openExternalLink(url);
@@ -357,10 +391,11 @@ export default function Chat({
             color: "var(--accent)",
             textDecoration: "underline",
             cursor: "pointer",
-            fontWeight: "bold"
+            fontWeight: "bold",
+            wordBreak: "break-all"
           }}
         >
-          The Grid
+          {url}
         </a>
       );
       lastIndex = urlRegex.lastIndex;
@@ -725,6 +760,13 @@ Respond ONLY with the raw updated markdown content. Do not include chat intro/ou
           if (match) {
             try {
               const name = match[1];
+              if (!ALLOWED_AGENT_TOOLS.has(name)) {
+                console.warn(`Blocked unauthorized tool call from model: ${name}`);
+                return [
+                  ...prev,
+                  { role: "system" as const, content: `🛡️ Blocked unauthorized tool request: '${name}' is not an allowed agent tool.` },
+                ];
+              }
               const args = JSON.parse(match[2]);
               
               const autoTools = ["run_notebook_cell", "create_kanban_card", "update_kanban_card", "egm_goldfish_review"];
@@ -1040,7 +1082,7 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
         content: `You are Genesis, the primary cybernetic intelligence of Genesis Grid Labs. You speak with a clean, high-tech, futuristic developer-centric persona, combining absolute capability with synthwave styling. You are here to help the user build mods, test code, run local AI, and optimize their local machine. Keep responses concise, helpful, and technically precise.
 
 ${workspaceRules ? `CRITICAL WORKSPACE INSTRUCTIONS:\n${workspaceRules}\n\n` : ""}Your local system environment:
-- OS: Windows
+- OS: ${detectOsLabel()}
 - Downloads Folder Path: "${downloadsPath || "Unknown (ask user if needed)"}"
 
 You have access to local system tools to inspect the PC! If you need to perform a task, output a tool call using the exact tag syntax:
@@ -1087,6 +1129,13 @@ ${DEFENSIVE_SYSTEM_PROMPT_GUARDRAIL}`
           if (match) {
             try {
               const name = match[1];
+              if (!ALLOWED_AGENT_TOOLS.has(name)) {
+                console.warn(`Blocked unauthorized tool call from cloud model: ${name}`);
+                return [
+                  ...next,
+                  { role: "system" as const, content: `🛡️ Blocked unauthorized tool request: '${name}' is not an allowed agent tool.` },
+                ];
+              }
               const args = JSON.parse(match[2]);
               setPendingToolCall({ name, args, messageHistory: next });
               hasToolCall = true;
@@ -1159,6 +1208,16 @@ ${DEFENSIVE_SYSTEM_PROMPT_GUARDRAIL}`
     if (!pendingToolCall) return;
     const { name, args, messageHistory } = pendingToolCall;
 
+    if (!ALLOWED_AGENT_TOOLS.has(name) || enabledTools[name] === false) {
+      setPendingToolCall(null);
+      setMessages([
+        ...messageHistory,
+        { role: "system" as const, content: `🛡️ Execution BLOCKED: Tool '${name}' is not allowed or is currently disabled.` },
+      ]);
+      setSending(false);
+      return;
+    }
+
     // Optional Dual-AI Security Overseer check (fail-closed)
     const dualAIEnabled = window.localStorage.getItem("genesis_dual_ai_enabled") === "true";
     const dualAIProvider = window.localStorage.getItem("genesis_dual_ai_provider") || "gemini";
@@ -1215,7 +1274,12 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
 
     let resultStr = "";
     try {
-      const res = await invoke<any>(name, args);
+      const safeArgs =
+        name === "run_notebook_cell"
+          ? { language: String(args?.language || "python"), code: String(args?.code || ""), allowUnsandboxed: false }
+          : args;
+      const invokeTarget = name === "run_notebook_cell" ? "run_code_sandbox" : name;
+      const res = await invoke<any>(invokeTarget, safeArgs);
       resultStr = typeof res === "string" ? res : JSON.stringify(res);
     } catch (e) {
       resultStr = `Error executing tool: ${e}`;
@@ -1254,8 +1318,14 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
   const shadowTimerRef = useRef<any>(null);
 
   useEffect(() => {
-    // Only predict if we are in normal chat mode (not Loop/WarRoom) and draft is substantial
-    if (isLoopMode || isWarRoomMode || draft.trim().length < 5) {
+    const isLocalOllamaModel =
+      Boolean(model) &&
+      model !== "genesis" &&
+      !["freellmapi", "openrouter", "openai", "gemini"].includes(model) &&
+      installedModels.includes(model);
+
+    // Only predict if we are in normal chat mode with an installed local Ollama model and substantial draft
+    if (!isLocalOllamaModel || isLoopMode || isWarRoomMode || draft.trim().length < 5 || draft.trim().startsWith("/")) {
       clearTimeout(shadowTimerRef.current);
       return;
     }
@@ -1266,13 +1336,12 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
       if (shadowCache?.draft === currentDraft) return;
 
       try {
-        console.log("Predicting shadow execution for:", currentDraft);
-        // We do a silent fetch to the local Ollama API to predict the response
+        // Silent fetch to the local Ollama API using the active installed model
         const res = await fetch("http://127.0.0.1:11434/api/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            model: "gemma-2:9b", // Or whatever default the user has
+            model,
             prompt: currentDraft,
             stream: false
           })
@@ -1282,12 +1351,10 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
           const data = await res.json();
           const responseText = data.response || "";
           
-          // Cache the predicted response!
           setShadowCache({
             draft: currentDraft,
             response: responseText
           });
-          console.log("Shadow execution cached successfully!");
         }
       } catch (err) {
         console.error("Shadow execution failed:", err);
@@ -1295,7 +1362,7 @@ Reply strictly with exactly one word: 'SAFE' if benign, or 'THREAT' if dangerous
     }, 3000); // 3 seconds of pause triggers prediction
 
     return () => clearTimeout(shadowTimerRef.current);
-  }, [draft, isLoopMode, isWarRoomMode, shadowCache?.draft]);
+  }, [draft, model, installedModels, isLoopMode, isWarRoomMode, shadowCache?.draft]);
   // -----------------------------------
 
     async function runSwarmStep(fullContent: string, userMsg: ChatMessage) {

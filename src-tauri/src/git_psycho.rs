@@ -13,11 +13,13 @@ pub async fn generate_psychology_profile(workspace_dir: &str, model: &str) -> Re
         return Err("No git history found or not a git repository.".into());
     }
 
-    let mut log_snippet = git_log;
-    if log_snippet.len() > 15000 {
-        log_snippet.truncate(15000);
-        log_snippet.push_str("\n...[truncated]");
-    }
+    let log_snippet = if git_log.chars().count() > 15000 {
+        let mut s: String = git_log.chars().take(15000).collect();
+        s.push_str("\n...[truncated]");
+        s
+    } else {
+        git_log
+    };
 
     let prompt = format!(
         "You are the Git-Psychology Engine. Analyze the following recent git history of this project.\nIdentify the authors' coding styles, variable naming habits, framework preferences, and architectural quirks.\nWrite a concise, 5-bullet-point 'Psychology Profile' that can be injected into an AI's system prompt so that the AI perfectly mimics the original human authors. Do not include any fluff.\n\nGIT HISTORY:\n{}", log_snippet
