@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::process::Command;
 use sysinfo::System;
-use tauri::{CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTrayMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager};
 
 // ---------- Hardware detection ----------
 
@@ -2851,7 +2853,7 @@ fn resolve_helper_script(app: &tauri::AppHandle, rel_parts: &[&str]) -> Result<s
         candidates.push(p);
     }
 
-    if let Some(res_dir) = app.path_resolver().resource_dir() {
+    if let Ok(res_dir) = app.path().resource_dir() {
         let mut p = res_dir;
         for part in rel_parts {
             p.push(part);
@@ -3382,8 +3384,9 @@ async fn run_browser_task(
     
     let python_exe = if cfg!(target_os = "windows") { "python" } else { "python3" };
     let sidecar_path = app
-        .path_resolver()
-        .resolve_resource("browser_use_sidecar.py")
+        .path()
+        .resolve("browser_use_sidecar.py", tauri::path::BaseDirectory::Resource)
+        .ok()
         .filter(|p| p.is_file())
         .or_else(|| {
             let cwd = std::env::current_dir().unwrap_or_default();
@@ -4136,53 +4139,67 @@ fn main() {
         }
     }
 
-    let show_item = CustomMenuItem::new("show".to_string(), "Show Genesis Grid");
-    let hide_item = CustomMenuItem::new("hide".to_string(), "Minimize to Tray");
-    let quit_item = CustomMenuItem::new("quit".to_string(), "Quit Genesis Grid");
-    let tray_menu = SystemTrayMenu::new()
-        .add_item(show_item)
-        .add_item(hide_item)
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(quit_item);
-    let system_tray = SystemTray::new().with_menu(tray_menu);
-
     tauri::Builder::default()
-        .system_tray(system_tray)
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::LeftClick { .. } => {
-                if let Some(window) = app.get_window("main") {
-                    let is_visible = window.is_visible().unwrap_or(false);
-                    if is_visible {
-                        let _ = window.hide();
-                    } else {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                }
-            }
-            SystemTrayEvent::MenuItemClick { id, .. } => match id.as_str() {
-                "show" => {
-                    if let Some(window) = app.get_window("main") {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                }
-                "hide" => {
-                    if let Some(window) = app.get_window("main") {
-                        let _ = window.hide();
-                    }
-                }
-                "quit" => {
-                    std::process::exit(0);
-                }
-                _ => {}
-            },
-            _ => {}
-        })
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_shell::init())
         .setup(|app| {
+            let show_item = MenuItem::with_id(app, "show", "Show Genesis Grid", true, None::<&str>)?;
+            let hide_item = MenuItem::with_id(app, "hide", "Minimize to Tray", true, None::<&str>)?;
+            let sep_item = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Genesis Grid", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &hide_item, &sep_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                    "hide" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.hide();
+                        }
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(window) = app.get_webview_window("main") {
+                            let is_visible = window.is_visible().unwrap_or(false);
+                            if is_visible {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                        }
+                    }
+                });
+
+            if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png")) {
+                tray_builder = tray_builder.icon(icon);
+            } else if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            let _ = tray_builder.build(app)?;
+
             #[cfg(target_family = "unix")]
             {
-                let app_handle = app.handle();
+                let app_handle = app.handle().clone();
                 let sock_path = single_instance_socket_path();
                 let _ = std::fs::remove_file(&sock_path);
                 if let Ok(listener) = std::os::unix::net::UnixListener::bind(&sock_path) {
@@ -4196,7 +4213,7 @@ fn main() {
                                     if cmd.trim() == "show" {
                                         let handle = app_handle.clone();
                                         let _ = app_handle.run_on_main_thread(move || {
-                                            if let Some(w) = handle.get_window("main") {
+                                            if let Some(w) = handle.get_webview_window("main") {
                                                 let _ = w.show();
                                                 let _ = w.set_focus();
                                             }

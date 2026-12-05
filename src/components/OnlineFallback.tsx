@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 interface FreeLlmApiStatus {
@@ -187,7 +187,7 @@ export default function OnlineFallback() {
               onClick={() => {
                 invoke("open_freellmapi_dashboard").catch((e) => {
                   console.warn("Rust open failed, trying fallback...", e);
-                  import("@tauri-apps/api/shell").then(({ open }) => {
+                  import("@tauri-apps/plugin-shell").then(({ open }) => {
                     open("http://localhost:3001").catch((e2) => {
                       console.warn("Tauri shell open failed, trying window.open...", e2);
                       window.open("http://localhost:3001", "_blank");

@@ -27,3 +27,4 @@ tauri-key.pub
 *.key
 *.pem
 conversations/
+src-tauri/gen/

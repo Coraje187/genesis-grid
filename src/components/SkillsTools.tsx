@@ -1,7 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
-import { checkUpdate, installUpdate, onUpdaterEvent } from "@tauri-apps/api/updater";
-import { relaunch } from "@tauri-apps/api/process";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 interface SkillFile {

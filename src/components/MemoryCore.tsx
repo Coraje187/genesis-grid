@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
-import { open } from "@tauri-apps/api/dialog";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import ForceGraph2D from "react-force-graph-2d";
 
 interface VaultNode {
