@@ -156,50 +156,6 @@ Produces a native installer per OS in `src-tauri/target/release/bundle/`
 Users can add any other Ollama model by name from the "Add your own"
 box — it just runs `ollama pull <name>`.
 
-## Branding & ownership
-
-A few things are already wired in so the app is visibly and provably yours:
-
-- **App icon** — `src-tauri/icons/` has a full set (16 up to 1024px, plus
-  `.ico` and `.icns`) built from a circuit-node "G" mark in your palette.
-  This is a solid placeholder; for a pixel-perfect set, run
-  `npx tauri icon path/to/your-logo.png` once you have a final logo —
-  it's the official Tauri generator and handles platform-specific
-  quirks (like macOS's rounded-corner mask) better than a hand-rolled
-  script.
-- **Bundle identifier** — `com.genesisgridlabs.app` in `tauri.conf.json`
-  is baked into every compiled installer; it's what OS installers and
-  package managers use to identify the app as yours.
-- **Copyright metadata** — the installer's file properties now carry
-  `© 2026 Genesis Grid Labs™`, and the sidebar footer shows it in the
-  running app too.
-- **`LICENSE` file** — an "all rights reserved" proprietary license
-  naming Genesis Grid Labs as the owner, with commit history as the
-  paper trail for authorship.
-
-What actually stops someone from copying it, roughly in order of effort
-vs. protection:
-
-1. **A public commit history is your strongest, free proof of authorship.**
-   Push early and often — timestamps on a real GitHub repo are hard to
-   fake and easy to point to if authorship is ever disputed.
-2. **The LICENSE + copyright notices** make your terms explicit, so
-   reuse without permission is unambiguously a violation rather than a
-   gray area.
-3. **Code signing** (a paid certificate, roughly $100–500/year from a
-   CA) makes Windows/macOS show your verified publisher name instead of
-   an "Unknown publisher" warning. This doesn't stop copying, but it
-   does stop someone else's build from impersonating yours convincingly,
-   and it removes the scary security prompt for your real users.
-4. **A registered trademark** on "Genesis Grid" (a legal process, not a
-   code change) is the only thing that gives you enforceable rights over
-   the *name* itself, separate from the code.
-
-None of this makes copying impossible — no license or signature does,
-since anyone with the installer can decompile it — but it does establish
-clear, provable ownership and makes casual reuse legally risky, which is
-what "stolen work" protection realistically looks like for a solo project.
-
 ## Chat, Projects, and Recent Chats
 
 Chat is a real multi-session system now, not one thread per model:
