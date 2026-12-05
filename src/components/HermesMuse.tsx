@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
-import { fetch, ResponseType } from "@tauri-apps/api/http";
+import { invoke } from "@tauri-apps/api/core";
+import { fetch } from "@tauri-apps/plugin-http";
 
 interface VideoStat {
   title: string;
@@ -114,19 +114,18 @@ export default function HermesMuse() {
       }
       if (!targetUrl.endsWith("/videos")) targetUrl = `${targetUrl.replace(/\/+$/, "")}/videos`;
 
-      const response = await fetch<string>(targetUrl, {
+      const response = await fetch(targetUrl, {
         method: "GET",
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         },
-        responseType: ResponseType.Text,
       });
 
       if (!response.ok) {
         throw new Error(`Failed to fetch channel data: ${response.status}`);
       }
 
-      const html = response.data;
+      const html = await response.text();
       const scriptRegex = /var ytInitialData = (\{.*?\});/s;
       const match = scriptRegex.exec(html);
 

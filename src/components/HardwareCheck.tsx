@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import { SystemProfile, TIER_COPY } from "../lib/modelTiers";
 
 export default function HardwareCheck({ theme }: { theme: "light" | "dark" | "legacy-light" | "legacy-dark" }) {

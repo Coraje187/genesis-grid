@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open as openShell } from "@tauri-apps/api/shell";
+import { open as openShell } from "@tauri-apps/plugin-shell";
 import { sanitizeRetrievedContext, DEFENSIVE_SYSTEM_PROMPT_GUARDRAIL } from "../lib/sanitizer";
 import { SLASH_COMMANDS, estimateSessionTokens, estimateTokens, exportChatJson, exportChatMarkdown } from "../lib/chatUtils";
 import ModelCompareModal from "./ModelCompareModal";

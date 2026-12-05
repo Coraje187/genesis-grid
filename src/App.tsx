@@ -1,9 +1,7 @@
 import React from 'react';
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { checkUpdate, installUpdate, onUpdaterEvent } from "@tauri-apps/api/updater";
-import { relaunch } from "@tauri-apps/api/process";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import HardwareCheck from "./components/HardwareCheck";
