@@ -1500,7 +1500,7 @@ export default function SkillsTools() {
             <button 
               type="button" 
               className="btn secondary"
-              onClick={() => invoke("open_url", { url: "https://genesisgridlabs.xyz/docs" })}
+              onClick={() => invoke("open_url", { url: "https://genesisgridlabs.com/docs" })}
             >
               Open Online Manuals
             </button>

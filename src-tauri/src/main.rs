@@ -926,7 +926,7 @@ async fn chat_via_cloud(provider: String, model: String, message: String) -> Res
 
     if provider == "openrouter" {
         request = request
-            .header("HTTP-Referer", "https://genesisgridlabs.xyz")
+            .header("HTTP-Referer", "https://genesisgridlabs.com")
             .header("X-Title", "Genesis Grid");
     }
 

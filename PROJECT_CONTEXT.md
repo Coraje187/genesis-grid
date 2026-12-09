@@ -6,7 +6,7 @@ This document serves as the active project blueprint and system state for **Gene
 
 ## 1. Brand Identity & Visual Assets
 * **Brand Name:** Genesis Grid Labs (rebranded from "New Gen Games")
-* **Domain Name:** `genesisgridlabs.xyz` (Registered on Porkbun, secured via GitHub SSL)
+* **Domain Name:** `genesisgridlabs.com` (Registered on Porkbun, secured via GitHub SSL)
 * **Design Philosophy:** Cyberpunk / Neon Synthwave / Terminal Developer Aesthetic
 * **Color Palette:**
   * Background: `#06070a` (Deep Space Dark Blue)

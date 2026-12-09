@@ -489,7 +489,7 @@ export default function App() {
 
                 <div 
           className="brand-footer"
-          onClick={() => invoke("open_url", { url: "https://genesisgridlabs.xyz/" })}
+          onClick={() => invoke("open_url", { url: "https://genesisgridlabs.com/" })}
           style={{ cursor: "pointer", textDecoration: "underline", paddingBottom: "20px" }}
         >
           © 2026 Genesis Grid Labs,

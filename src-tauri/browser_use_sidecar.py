@@ -60,7 +60,7 @@ async def run_task(task_data):
                 api_key=api_key,
                 model=model_name,
                 default_headers={
-                    "HTTP-Referer": "https://genesisgridlabs.xyz",
+                    "HTTP-Referer": "https://genesisgridlabs.com",
                     "X-Title": "Genesis Grid"
                 }
             )
