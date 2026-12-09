@@ -2130,11 +2130,31 @@ fn sanitize_rag_chunk(text: &str) -> String {
         r"(?i)\[execute\s*:",
         r"(?i)<\|im_start\|",
     ];
-    for pattern in patterns {
-        if let Ok(re) = regex::Regex::new(pattern) {
-            sanitized = re.replace_all(&sanitized, "[FILTERED_INJECTION_PAYLOAD]").to_string();
-        }
+    let compiled_patterns: Vec<regex::Regex> = patterns
+        .iter()
+        .filter_map(|p| regex::Regex::new(p).ok())
+        .collect();
+    for re in &compiled_patterns {
+        sanitized = re.replace_all(&sanitized, "[FILTERED_INJECTION_PAYLOAD]").to_string();
     }
+
+    // ADV-2026-441: Inspect inline Base64 blobs and redact any that decode to injection/tool directives
+    if let Ok(b64_re) = regex::Regex::new(r"[A-Za-z0-9+/]{24,}={0,2}") {
+        use base64::Engine as _;
+        sanitized = b64_re
+            .replace_all(&sanitized, |caps: &regex::Captures| {
+                let token = &caps[0];
+                if let Ok(decoded_bytes) = base64::engine::general_purpose::STANDARD.decode(token) {
+                    let decoded = String::from_utf8_lossy(&decoded_bytes);
+                    if compiled_patterns.iter().any(|re| re.is_match(&decoded)) {
+                        return "[FILTERED_BASE64_INJECTION]".to_string();
+                    }
+                }
+                token.to_string()
+            })
+            .to_string();
+    }
+
     format!("<untrusted_context>\n{}\n</untrusted_context>", sanitized)
 }
 

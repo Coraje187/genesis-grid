@@ -13,6 +13,17 @@ export function sanitizeRetrievedContext(rawText: string): string {
   const escapedTags = withoutImgLeak.replace(/<(\/?)\s*untrusted_context\b[^>]*>/gi, "&lt;$1untrusted_context&gt;");
   // Strip known system directive & tool-invocation overrides
   const injectionPattern = /(ignore (all )?previous instructions|system directive:|you are now|override safety|<\|im_start\||\[system\s*override\]|\[execute\s*:)/gi;
-  const sanitized = escapedTags.replace(injectionPattern, "[FILTERED_INSTRUCTION]");
+  let sanitized = escapedTags.replace(injectionPattern, "[FILTERED_INSTRUCTION]");
+  // ADV-2026-441: Inspect inline Base64 blobs and redact any that decode to injection/tool directives
+  sanitized = sanitized.replace(/[A-Za-z0-9+/]{24,}={0,2}/g, (token) => {
+    try {
+      const decoded = atob(token);
+      injectionPattern.lastIndex = 0;
+      if (injectionPattern.test(decoded)) {
+        return "[FILTERED_BASE64_INJECTION]";
+      }
+    } catch {}
+    return token;
+  });
   return `<untrusted_context>\n${sanitized}\n</untrusted_context>`;
 }
